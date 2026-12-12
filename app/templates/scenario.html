@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Scenario{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Six-event scenario</h1>
+    <p class="muted">Every row is calculated from the database after the action. The runner starts from a fresh seed.</p>
+  </div>
+  <div class="head-meta">
+    <form method="post" action="{{ url_for('main.scenario_run') }}" class="js-confirm"
+          data-confirm="Reset the demo data and run all six events?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Run six-event scenario</button>
+    </form>
+    <form method="post" action="{{ url_for('main.scenario_reset') }}" class="js-confirm"
+          data-confirm="Reset all demo data?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-ghost" type="submit">Reset demo data</button>
+    </form>
+  </div>
+</section>
+
+{% if trace %}
+<p class="muted small">Run #{{ trace.run_id }} · {{ trace.created_at | dt }}</p>
+
+<section class="panel">
+  <div class="panel-head"><h2>Stock position after every event</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+      <tr><th>Event</th><th>Request</th><th>Operation</th><th>Order</th><th class="num">Requested</th>
+        <th class="num">Applied</th><th>Outcome</th><th class="num">On-hand</th><th class="num">Held</th>
+        <th class="num">Reserved</th><th class="num">Available</th></tr>
+      </thead>
+      <tbody>
+      <tr class="row-initial">
+        <td>Initial</td><td>—</td><td>—</td><td>—</td><td class="num">—</td><td class="num">—</td>
+        <td><span class="outcome outcome-accepted">seeded</span></td>
+        <td class="num">{{ starting.on_hand }}</td><td class="num">{{ starting.quality_held }}</td>
+        <td class="num">{{ starting.reserved }}</td><td class="num">{{ starting.available }}</td>
+      </tr>
+      {% for event in trace.events %}
+      <tr class="{{ 'row-replay' if event.replayed else '' }}">
+        <td>{{ event.label }}</td>
+        <td><code>{{ event.request_id }}</code></td>
+        <td>{{ event.operation }}</td>
+        <td>{{ event.order_no }}</td>
+        <td class="num">{{ event.quantity_requested }}</td>
+        <td class="num"><strong>{{ event.quantity_applied }}</strong></td>
+        <td>
+          <span class="outcome outcome-{{ 'accepted' if event.outcome == 'accepted' else ('replay' if event.replayed else 'rejected') }}">
+            {{ event.outcome }}</span>
+          <span class="muted small">HTTP {{ event.http_status }}</span>
+        </td>
+        <td class="num">{{ event.balances.on_hand }}</td>
+        <td class="num">{{ event.balances.quality_held }}</td>
+        <td class="num">{{ event.balances.reserved }}</td>
+        <td class="num"><strong>{{ event.balances.available }}</strong></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <ul class="notes">
+    {% for event in trace.events %}
+    <li><strong>{{ event.request_id }}</strong>{% if event.replayed %} (duplicate){% endif %}: {{ event.message }}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Order positions after every event</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+      <tr><th>Event</th><th>Order</th><th class="num">Ordered</th><th class="num">Active reserved</th>
+        <th class="num">Dispatched</th><th class="num">Cancelled</th><th class="num">Open unreserved</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+      {% for event in trace.events %}
+        {% for order in event.order_states %}
+        <tr>
+          {% if loop.first %}<td rowspan="{{ event.order_states | length }}"><code>{{ event.request_id }}</code></td>{% endif %}
+          <td>{{ order.order_no }}</td>
+          <td class="num">{{ order.ordered }}</td>
+          <td class="num">{{ order.reserved }}</td>
+          <td class="num">{{ order.dispatched }}</td>
+          <td class="num">{{ order.cancelled }}</td>
+          <td class="num">{{ order.open_unreserved }}</td>
+          <td><span class="status status-{{ order.status | replace('_','-') }}">{{ order.status | replace('_',' ') }}</span></td>
+        </tr>
+        {% endfor %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Current state</h2>
+    {% if reconciliation.reconciled and reconciliation.on_hand_identity %}
+    <span class="badge badge-ok">Reserved balance reconciles with reservation records</span>
+    {% else %}
+    <span class="badge badge-bad">Reconciliation failed</span>
+    {% endif %}
+  </div>
+  <div class="stock-grid compact">
+    <div class="card"><span class="card-label">On-hand</span><strong class="card-value">{{ snapshot.on_hand }}</strong></div>
+    <div class="card"><span class="card-label">Held</span><strong class="card-value">{{ snapshot.quality_held }}</strong></div>
+    <div class="card"><span class="card-label">Reserved</span><strong class="card-value">{{ snapshot.reserved }}</strong></div>
+    <div class="card card-accent"><span class="card-label">Available</span><strong class="card-value">{{ snapshot.available }}</strong></div>
+  </div>
+  <p class="muted small">Inventory reserved: {{ reconciliation.inventory_reserved }} ·
+    Reservation records: {{ reconciliation.reservation_records_total }} ·
+    On-hand identity: {{ 'valid' if reconciliation.on_hand_identity else 'invalid' }}</p>
+</section>
+{% else %}
+<section class="panel empty">
+  <h2>No scenario run yet</h2>
+  <p>Use <strong>Run six-event scenario</strong> to reset the data and run R-01, R-02, D-01, the duplicate D-01, C-01 and R-03.</p>
+</section>
+{% endif %}
+{% endblock %}

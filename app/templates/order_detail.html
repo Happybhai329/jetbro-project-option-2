@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order.order_no }}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Order {{ order.order_no }}</h1>
+    <p class="muted">{{ order.customer }} · {{ snapshot.product }} at {{ snapshot.warehouse }} ·
+      status {{ order.status | replace('_',' ') }}</p>
+  </div>
+  <div class="head-meta">
+    <span class="status status-{{ order.status | replace('_','-') }}">{{ order.status | replace('_',' ') }}</span>
+    <a class="btn btn-ghost btn-small" href="{{ url_for('main.sales_dashboard') if current_user.role == 'sales' else url_for('main.warehouse_dashboard') }}">Back</a>
+  </div>
+</section>
+
+<section class="stock-grid">
+  <article class="card"><span class="card-label">Ordered</span><strong class="card-value">{{ order.ordered }}</strong></article>
+  <article class="card"><span class="card-label">Reserved</span><strong class="card-value">{{ order.reserved }}</strong></article>
+  <article class="card"><span class="card-label">Dispatched</span><strong class="card-value">{{ order.dispatched }}</strong></article>
+  <article class="card"><span class="card-label">Cancelled</span><strong class="card-value">{{ order.cancelled }}</strong></article>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Position</h2></div>
+  <table>
+    <tbody>
+    <tr><th>Open unreserved</th><td class="num">{{ order.open_unreserved }}</td></tr>
+    <tr><th>Remaining undispatched</th><td class="num">{{ order.remaining_undispatched }}</td></tr>
+    <tr><th>Eligible for dispatch</th><td class="num">{{ order.dispatchable }}</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Reservation records</h2></div>
+  {% if reservations %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Request ID</th><th class="num">Reserved</th>
+        <th class="num">Dispatched</th><th class="num">Released</th><th class="num">Remaining</th><th>Created</th></tr></thead>
+      <tbody>
+      {% for res in reservations %}
+      <tr>
+        <td>{{ res.id }}</td>
+        <td><code>{{ res.request_id }}</code></td>
+        <td class="num">{{ res.quantity }}</td>
+        <td class="num">{{ res.dispatched }}</td>
+        <td class="num">{{ res.released }}</td>
+        <td class="num"><strong>{{ res.remaining }}</strong></td>
+        <td class="muted small">{{ res.created_at | dt }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No reservations for this order.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Actions on this order</h2></div>
+  {% if activity %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Actor</th><th>Request ID</th><th>Action</th><th class="num">Qty</th><th>Result</th><th>Explanation</th></tr></thead>
+      <tbody>
+      {% for row in activity %}
+      <tr class="{{ 'row-rejected' if row.outcome == 'rejected' }}">
+        <td class="muted small">{{ row.created_at | dt }}</td>
+        <td>{{ row.actor_username }}</td>
+        <td><a href="{{ url_for('main.request_detail', request_id=row.request_id) }}"><code>{{ row.request_id }}</code></a></td>
+        <td>{{ row.action }}</td>
+        <td class="num">{{ row.quantity if row.quantity is not none else '—' }}</td>
+        <td><span class="outcome outcome-{{ row.outcome }}">{{ row.outcome }}</span></td>
+        <td class="explain">{{ row.message }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No actions on this order yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

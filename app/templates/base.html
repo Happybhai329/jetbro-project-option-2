@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Stock desk{% endblock %} · {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('main.dashboard') if current_user else url_for('main.login') }}">
+      <span class="brand-mark">M-01</span>
+      <span>Stock desk</span>
+    </a>
+    {% if current_user %}
+    <nav class="nav" aria-label="Main">
+      <a href="{{ url_for('main.dashboard') }}">Overview</a>
+      {% if current_user.role == 'sales' %}
+      <a href="{{ url_for('main.sales_dashboard') }}">Sales</a>
+      {% elif current_user.role == 'warehouse' %}
+      <a href="{{ url_for('main.warehouse_dashboard') }}">Warehouse</a>
+      {% endif %}
+      {% if demo_enabled %}
+      <a href="{{ url_for('main.demo') }}">Demo</a>
+      <a href="{{ url_for('main.scenario') }}">Scenario</a>
+      <a href="{{ url_for('main.concurrency') }}">Concurrency</a>
+      {% endif %}
+    </nav>
+    <div class="userbox">
+      <span class="pill role-{{ current_user.role }}">{{ current_user.role }}</span>
+      <span class="username">{{ current_user.display_name }}</span>
+      <form method="post" action="{{ url_for('main.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-small" type="submit">Sign out</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</header>
+
+<main class="container">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flashes" role="status" aria-live="polite">
+      {% for category, message in messages %}
+        <div class="flash flash-{{ category if category in ['success','warning','error','info'] else 'info' }}">
+          {{ message }}
+        </div>
+      {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <span>M-01 · W-01 · whole boxes</span>
+  <span>Available = on-hand − quality-held − reserved</span>
+</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

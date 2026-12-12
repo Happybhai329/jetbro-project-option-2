@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Concurrency case{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Concurrency case</h1>
+    <p class="muted">15 units available. O-201 and O-202 each request 10 at the same moment. Partial reservation is disabled.</p>
+  </div>
+  <form method="post" action="{{ url_for('main.concurrency_run') }}" class="js-confirm"
+        data-confirm="This resets the demo data to the concurrency case. Continue?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn" type="submit">Run concurrent reservations</button>
+  </form>
+</section>
+
+<div class="flash flash-warning">
+  This run resets the demo database to the independent case. Re-run the six-event scenario afterwards to restore the demo trace.
+</div>
+
+{% if result %}
+<section class="stock-grid">
+  <article class="card"><span class="card-label">Reserved after</span><strong class="card-value">{{ result.balances.reserved }}</strong></article>
+  <article class="card card-accent"><span class="card-label">Available after</span><strong class="card-value">{{ result.balances.available }}</strong></article>
+  <article class="card"><span class="card-label">On-hand after</span><strong class="card-value">{{ result.balances.on_hand }}</strong></article>
+  <article class="card"><span class="card-label">Lock hold used</span><strong class="card-value">{{ result.case.hold_lock_ms }}<small>ms</small></strong></article>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Results from the two parallel requests</h2></div>
+  {% for order in result.orders %}
+    {% set envelope = result.results.get(order.order_no) %}
+    <div class="result-block {{ 'result-ok' if envelope and envelope.outcome == 'accepted' else 'result-fail' }}">
+      <div class="result-head">
+        <strong>{{ order.order_no }}</strong>
+        {% if envelope %}
+        <span class="outcome outcome-{{ envelope.outcome }}">{{ envelope.outcome }}</span>
+        <span class="muted">HTTP {{ envelope.http_status }}</span>
+        {% else %}
+        <span class="outcome outcome-rejected">no result</span>
+        {% endif %}
+      </div>
+      {% if envelope %}
+      <p>{{ envelope.message }}</p>
+      <p class="muted small">Requested {{ envelope.requested_quantity }} ·
+        applied {{ envelope.applied_quantity }} · unfulfilled {{ envelope.unfulfilled_quantity }}</p>
+      {% endif %}
+      <p class="muted small">Order after: reserved {{ order.reserved }}, open unreserved {{ order.open_unreserved }}, status {{ order.status | replace('_',' ') }}.</p>
+    </div>
+  {% endfor %}
+  {% if result.errors %}
+  <div class="flash flash-error">Worker errors: {{ result.errors | join('; ') }}</div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Committed reservation records</h2>
+    {% if result.reconciliation.reconciled %}
+    <span class="badge badge-ok">Reserved balance reconciles</span>
+    {% else %}
+    <span class="badge badge-bad">Mismatch</span>
+    {% endif %}
+  </div>
+  {% if result.reservations %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Reservation</th><th>Order</th><th>Request</th><th class="num">Quantity</th><th class="num">Remaining</th></tr></thead>
+      <tbody>
+      {% for res in result.reservations %}
+      <tr><td>#{{ res.id }}</td><td>{{ res.order_no }}</td><td><code>{{ res.request_id }}</code></td>
+        <td class="num">{{ res.quantity }}</td><td class="num">{{ res.remaining }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No reservations committed.</p>
+  {% endif %}
+  <p class="muted small">Result captured {{ result.ran_at | dt }}.</p>
+</section>
+{% else %}
+<section class="panel">
+  <h2>What the test does</h2>
+  <ol class="notes">
+    <li>Resets the data to 15 available units and two orders, O-201 and O-202, each for 10 units.</li>
+    <li>Starts two threads that open separate database connections and wait on a barrier.</li>
+    <li>Both call the reserve action with partial reservation disabled.</li>
+    <li>Each transaction locks the inventory row with <code>SELECT ... FOR UPDATE</code>.</li>
+    <li>The first commits 10. The second waits, re-reads 5 available and is rejected. Final available: 5.</li>
+  </ol>
+  <p class="muted">Either order can win. The customer sees the loser's rejection reason, and no stock is oversold.</p>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Demo{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Six-event demonstration</h1>
+    <p class="muted">Each button below runs one real backend action and commits real database
+      records. Balances are read from the database after every event.</p>
+  </div>
+  <div class="head-meta">
+    <form method="post" action="{{ url_for('main.demo_start') }}" class="js-confirm"
+          data-confirm="Reset the demo data and start from the beginning?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-ghost" type="submit">
+        {{ 'Restart demo' if run else 'Start demo' }}
+      </button>
+    </form>
+    {% if run and completed < total %}
+    <form method="post" action="{{ url_for('main.demo_next') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Run next event ({{ completed + 1 }} of {{ total }})</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+{% if not database_is_local %}
+<div class="flash flash-error" role="alert">
+  This application is connected to a non-local database. Seed and reset commands are blocked.
+</div>
+{% endif %}
+
+{% if run %}
+<p class="muted small">Run #{{ run.run_id }} · {{ completed }} of {{ total }} events completed ·
+  started {{ run.created_at | dt }}</p>
+
+<section class="panel">
+  <div class="panel-head"><h2>Scenario steps</h2><span class="muted small">R-01, R-02, D-01, duplicate D-01, C-01, R-03</span></div>
+  <ol class="steps">
+    {% for step in steps %}
+      {% set event = events[loop.index0] if loop.index0 < events | length else none %}
+      <li class="step {{ 'step-done' if event else '' }} {{ 'step-replay' if event and event.replayed else '' }}">
+        <div class="step-head">
+          <strong>{{ step.label }}</strong>
+          {% if event %}
+            <span class="outcome outcome-{{ event.outcome }}">{{ 'replayed' if event.replayed else event.outcome }}</span>
+            <span class="muted small">HTTP {{ event.http_status }}</span>
+          {% else %}
+            <span class="pill">pending</span>
+          {% endif %}
+        </div>
+        {% if event %}
+          {% if event.replayed %}
+          <p class="muted small"><strong>This is a replay of {{ step.request_id }}.</strong>
+            The request was sent again with the same ID, so the backend returned the stored
+            original result and made no new change.</p>
+          {% endif %}
+          <p>{{ event.message }}</p>
+          <p class="muted small">Requested {{ event.quantity_requested }} · applied
+            {{ event.quantity_applied }} · on-hand {{ event.balances.on_hand }} · held
+            {{ event.balances.quality_held }} · reserved {{ event.balances.reserved }} ·
+            <strong>available {{ event.balances.available }}</strong></p>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+
+{% if events %}
+<section class="panel">
+  <div class="panel-head"><h2>Stock after each completed event</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Event</th><th>Request</th><th>Order</th><th>Outcome</th>
+        <th class="num">On-hand</th><th class="num">Held</th><th class="num">Reserved</th>
+        <th class="num">Available</th></tr></thead>
+      <tbody>
+      {% for event in events %}
+      <tr class="{{ 'row-replay' if event.replayed else '' }}">
+        <td>{{ event.label }}</td>
+        <td><code>{{ event.request_id }}</code></td>
+        <td>{{ event.order_no }}</td>
+        <td><span class="outcome outcome-{{ event.outcome }}">{{ 'replayed' if event.replayed else event.outcome }}</span></td>
+        <td class="num">{{ event.balances.on_hand }}</td>
+        <td class="num">{{ event.balances.quality_held }}</td>
+        <td class="num">{{ event.balances.reserved }}</td>
+        <td class="num"><strong>{{ event.balances.available }}</strong></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">The duplicate D-01 row is a replay: the dispatch stays at one record
+    and the balance does not change.</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Order positions now</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Order</th><th class="num">Ordered</th><th class="num">Reserved</th>
+        <th class="num">Dispatched</th><th class="num">Cancelled</th><th class="num">Open unreserved</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for order in orders %}
+      <tr>
+        <td><strong>{{ order.order_no }}</strong></td>
+        <td class="num">{{ order.ordered }}</td>
+        <td class="num">{{ order.reserved }}</td>
+        <td class="num">{{ order.dispatched }}</td>
+        <td class="num">{{ order.cancelled }}</td>
+        <td class="num">{{ order.open_unreserved }}</td>
+        <td><span class="status status-{{ order.status | replace('_','-') }}">{{ order.status | replace('_',' ') }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% else %}
+<section class="panel">
+  <h2>Ready to start</h2>
+  <p>The demo resets the local database to the assignment's starting position:</p>
+  <ul class="notes">
+    <li>On-hand 100, quality-held 10, reserved 30, available 60.</li>
+    <li>O-100 ordered 30, reserved 30. O-101 ordered 50. O-102 ordered 25.</li>
+  </ul>
+  <p>Press <strong>Start demo</strong>, then press <strong>Run next event</strong> six times.
+    Every event goes through the same service the Sales and Warehouse forms use.</p>
+</section>
+{% endif %}
+{% endblock %}

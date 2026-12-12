@@ -1,0 +1,24 @@
+name: jetbro-stock
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: jetbro-stock-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-jetbro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jetbro_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-stock_dev}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jetbro} -d ${POSTGRES_DB:-stock_dev}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

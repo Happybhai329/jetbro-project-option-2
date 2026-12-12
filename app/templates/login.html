@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="panel login-card">
+    <h1>Sign in</h1>
+    <p class="muted">Reserve stock. Dispatch it correctly.</p>
+    <form method="post" action="{{ url_for('main.login_post') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>Username
+        <input name="username" autocomplete="username" required autofocus>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    {% if demo_enabled %}
+    <div class="demo-creds">
+      <h2>Development identities</h2>
+      <p><code>sales.demo</code> / <code>SalesDemo!2026</code> — Sales</p>
+      <p><code>warehouse.demo</code> / <code>WarehouseDemo!2026</code> — Warehouse</p>
+      <p class="muted small">Demo passwords are created by the seed, hashed in the database, and are
+        for local development only. This block is hidden when demo endpoints are disabled
+        (hosted and production configurations).</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

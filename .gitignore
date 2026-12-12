@@ -1,0 +1,32 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local database / dumps / logs
+*.sqlite
+*.db
+*.dump
+*.log
+logs/
+
+# Tooling
+.DS_Store
+.idea/
+.vscode/
+node_modules/
+.tmp/
+.freebuff/
+
+# Assignment brief and other local PDFs (not part of the application)
+*.pdf

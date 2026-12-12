@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Request {{ record.request_id }}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Request <code>{{ record.request_id }}</code></h1>
+    <p class="muted">{{ record.operation }} for {{ record.order_no }} · requested {{ record.quantity }}
+      {% if record.operation == 'reserve' %} · partial {{ 'allowed' if record.allow_partial else 'disabled' }}{% endif %}</p>
+  </div>
+  <div class="head-meta">
+    <span class="outcome outcome-{{ record.outcome }}">original: {{ record.outcome }}</span>
+    <span class="pill">HTTP {{ record.status_code }}</span>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Original action result</h2><span class="muted small">Stored with the request</span></div>
+    {% if record.result.outcome is defined %}
+    <table>
+      <tbody>
+      <tr><th>Outcome</th><td><span class="outcome outcome-{{ record.result.outcome }}">{{ record.result.outcome }}</span></td></tr>
+      <tr><th>Message</th><td>{{ record.result.message }}</td></tr>
+      <tr><th>Requested</th><td>{{ record.result.requested_quantity }}</td></tr>
+      <tr><th>Applied</th><td>{{ record.result.applied_quantity }}</td></tr>
+      <tr><th>Unfulfilled</th><td>{{ record.result.unfulfilled_quantity }}</td></tr>
+      {% if record.result.code %}<tr><th>Rejection code</th><td><code>{{ record.result.code }}</code></td></tr>{% endif %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">This request was recorded but the result envelope is not available.</p>
+    {% endif %}
+    <p class="muted small">Actor: {{ record.actor.username if record.actor else 'unknown' }} ·
+      Canonical hash: <code>{{ record.request_hash[:16] }}…</code> ·
+      Recorded {{ record.created_at | dt }}</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Current stock balances</h2><span class="muted small">Read now</span></div>
+    <div class="stock-grid compact">
+      <div class="card"><span class="card-label">On-hand</span><strong class="card-value">{{ current_balances.on_hand }}</strong></div>
+      <div class="card"><span class="card-label">Held</span><strong class="card-value">{{ current_balances.quality_held }}</strong></div>
+      <div class="card"><span class="card-label">Reserved</span><strong class="card-value">{{ current_balances.reserved }}</strong></div>
+      <div class="card card-accent"><span class="card-label">Available</span><strong class="card-value">{{ current_balances.available }}</strong></div>
+    </div>
+    {% if current_order %}
+    <table>
+      <tbody>
+      <tr><th>{{ current_order.order_no }} ordered</th><td>{{ current_order.ordered }}</td></tr>
+      <tr><th>Active reserved</th><td>{{ current_order.reserved }}</td></tr>
+      <tr><th>Dispatched</th><td>{{ current_order.dispatched }}</td></tr>
+      <tr><th>Cancelled</th><td>{{ current_order.cancelled }}</td></tr>
+      <tr><th>Open unreserved</th><td>{{ current_order.open_unreserved }}</td></tr>
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+</div>
+
+{% if record.result.outcome is defined and record.result.balances is defined %}
+<section class="panel">
+  <div class="panel-head"><h2>Balances when this request completed</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="num">On-hand</th><th class="num">Held</th><th class="num">Reserved</th><th class="num">Available</th></tr></thead>
+      <tbody>
+      <tr>
+        <td class="num">{{ record.result.balances.on_hand }}</td>
+        <td class="num">{{ record.result.balances.quality_held }}</td>
+        <td class="num">{{ record.result.balances.reserved }}</td>
+        <td class="num">{{ record.result.balances.available }}</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<p><a href="{{ url_for('main.dashboard') }}">Back to dashboard</a></p>
+{% endblock %}

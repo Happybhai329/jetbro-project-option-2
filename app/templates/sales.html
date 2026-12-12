@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Sales{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Sales dashboard</h1>
+    <p class="muted">{{ snapshot.product }} at {{ snapshot.warehouse }} · signed in as
+      {{ current_user.display_name }} · reserve and cancel only</p>
+  </div>
+  <div class="head-meta">
+    <a class="btn btn-ghost btn-small" href="{{ url_for('main.dashboard') }}">Shared overview</a>
+  </div>
+</section>
+
+{% for warning in warnings %}
+<div class="flash flash-warning" role="alert">{{ warning }}</div>
+{% endfor %}
+
+<section class="stock-grid">
+  <article class="card">
+    <span class="card-label">On-hand</span>
+    <strong class="card-value">{{ snapshot.on_hand }}</strong>
+    <span class="card-note">Physically at W-01</span>
+  </article>
+  <article class="card">
+    <span class="card-label">Quality-held</span>
+    <strong class="card-value">{{ snapshot.quality_held }}</strong>
+    <span class="card-note">Cannot be reserved</span>
+  </article>
+  <article class="card">
+    <span class="card-label">Reserved</span>
+    <strong class="card-value">{{ snapshot.reserved }}</strong>
+    <span class="card-note">Promised to orders</span>
+  </article>
+  <article class="card card-accent">
+    <span class="card-label">Available</span>
+    <strong class="card-value">{{ snapshot.available }}</strong>
+    <span class="card-note">On-hand − held − reserved</span>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Orders</h2>
+    <span class="muted small">Press an order number to open its position and request history.</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+      <tr><th>Order</th><th>Customer</th><th class="num">Ordered</th><th class="num">Reserved</th>
+        <th class="num">Dispatched</th><th class="num">Cancelled</th>
+        <th class="num">Open unreserved</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+      {% for order in orders %}
+      <tr>
+        <td><a href="{{ url_for('main.order_detail', order_no=order.order_no) }}"><strong>{{ order.order_no }}</strong></a></td>
+        <td>{{ order.customer }}</td>
+        <td class="num">{{ order.ordered }}</td>
+        <td class="num">{{ order.reserved }}</td>
+        <td class="num">{{ order.dispatched }}</td>
+        <td class="num">{{ order.cancelled }}</td>
+        <td class="num">{{ order.open_unreserved }}</td>
+        <td><span class="status status-{{ order.status | replace('_','-') }}">{{ order.status | replace('_',' ') }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Reserve stock</h2><span class="muted small">Sales only</span></div>
+    <form method="post" action="{{ url_for('main.reserve_action') }}" class="stack js-action-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="reserve-order">Order
+        <select id="reserve-order" name="order_no" required>
+          {% for order in orders %}
+          <option value="{{ order.order_no }}" data-max="{{ order.open_unreserved }}">
+            {{ order.order_no }} — open {{ order.open_unreserved }} of {{ order.ordered }}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="grid-2">
+        <label for="reserve-quantity">Quantity (boxes)
+          <input id="reserve-quantity" name="quantity" type="number" min="1" step="1" value="1" required
+                 inputmode="numeric" aria-describedby="reserve-limit">
+        </label>
+        <label for="reserve-request">Request ID
+          <input id="reserve-request" name="request_id" value="{{ reserve_request_id }}" maxlength="64" required>
+        </label>
+      </div>
+      <label class="check">
+        <input type="checkbox" name="allow_partial">
+        Authorise partial reservation (reserve what is available, leave the rest open)
+      </label>
+      <p class="hint" id="reserve-limit" data-max-hint>Open unreserved quantity is shown per order.</p>
+      <button class="btn" type="submit">Reserve</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Cancel undispatched quantity</h2><span class="muted small">Sales only</span></div>
+    <form method="post" action="{{ url_for('main.cancel_action') }}" class="stack js-confirm js-action-form"
+          data-confirm="Cancel this order quantity? Dispatched units cannot be cancelled.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="cancel-order">Order
+        <select id="cancel-order" name="order_no" required>
+          {% for order in orders %}
+          <option value="{{ order.order_no }}" data-max="{{ order.remaining_undispatched }}">
+            {{ order.order_no }} — {{ order.remaining_undispatched }} undispatched
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="grid-2">
+        <label for="cancel-quantity">Quantity (boxes)
+          <input id="cancel-quantity" name="quantity" type="number" min="1" step="1" value="1" required
+                 inputmode="numeric" aria-describedby="cancel-limit">
+        </label>
+        <label for="cancel-request">Request ID
+          <input id="cancel-request" name="request_id" value="{{ cancel_request_id }}" maxlength="64" required>
+        </label>
+      </div>
+      <p class="hint" id="cancel-limit" data-max-hint>Only undispatched units can be cancelled.</p>
+      <button class="btn btn-danger" type="submit">Cancel quantity</button>
+    </form>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>My previous actions</h2>
+    <span class="muted small">Your reservations and cancellations, newest first</span>
+  </div>
+  {% if activity %}
+  <div class="table-wrap">
+    <table class="activity">
+      <thead><tr><th>Time</th><th>Request ID</th><th>Action</th><th>Order</th>
+        <th class="num">Qty</th><th>Result</th><th>Explanation</th></tr></thead>
+      <tbody>
+      {% for row in activity %}
+      <tr class="{{ 'row-rejected' if row.outcome == 'rejected' }}">
+        <td class="muted small">{{ row.created_at | dt }}</td>
+        <td><a href="{{ url_for('main.request_detail', request_id=row.request_id) }}"><code>{{ row.request_id }}</code></a></td>
+        <td>{{ row.action }}</td>
+        <td>{{ row.order_no or '—' }}</td>
+        <td class="num">{{ row.quantity if row.quantity is not none else '—' }}</td>
+        <td><span class="outcome outcome-{{ row.outcome }}">{{ row.outcome }}</span></td>
+        <td class="explain">{{ row.message }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No actions from this user yet.</p>
+  {% endif %}
+</section>
+
+{% if rejections %}
+<section class="panel">
+  <div class="panel-head"><h2>Why an action was rejected</h2>
+    <span class="muted small">The backend reason, exactly as stored</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Request ID</th><th>Action</th><th>Order</th><th class="num">Requested</th><th>Reason</th></tr></thead>
+      <tbody>
+      {% for row in rejections %}
+      <tr class="row-rejected">
+        <td><code>{{ row.request_id }}</code></td>
+        <td>{{ row.action }}</td>
+        <td>{{ row.order_no or '—' }}</td>
+        <td class="num">{{ row.detail.requested_quantity if row.detail and row.detail.requested_quantity is defined else (row.quantity or '—') }}</td>
+        <td class="explain">{{ row.message }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if cancellations %}
+<section class="panel">
+  <div class="panel-head"><h2>Cancellation history</h2><span class="muted small">Newest first</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Order</th><th class="num">Quantity</th><th>Request ID</th><th>Actor</th><th>Time</th></tr></thead>
+      <tbody>
+      {% for row in cancellations %}
+      <tr>
+        <td>{{ row.order_no }}</td>
+        <td class="num">{{ row.quantity }}</td>
+        <td><code>{{ row.request_id }}</code></td>
+        <td>{{ row.actor }}</td>
+        <td class="muted small">{{ row.cancelled_at | dt }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Warehouse{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Warehouse dashboard</h1>
+    <p class="muted">{{ snapshot.product }} at {{ snapshot.warehouse }} · signed in as
+      {{ current_user.display_name }} · dispatch only</p>
+  </div>
+  <div class="head-meta">
+    {% if reconciliation.reconciled %}
+      <span class="badge badge-ok">Reserved stock reconciles</span>
+    {% else %}
+      <span class="badge badge-bad">Reservation mismatch</span>
+    {% endif %}
+    <a class="btn btn-ghost btn-small" href="{{ url_for('main.dashboard') }}">Shared overview</a>
+  </div>
+</section>
+
+{% for warning in warnings %}
+<div class="flash flash-warning" role="alert">{{ warning }}</div>
+{% endfor %}
+
+<section class="stock-grid">
+  <article class="card">
+    <span class="card-label">On-hand</span>
+    <strong class="card-value">{{ snapshot.on_hand }}</strong>
+    <span class="card-note">Physically at W-01</span>
+  </article>
+  <article class="card">
+    <span class="card-label">Quality-held</span>
+    <strong class="card-value">{{ snapshot.quality_held }}</strong>
+    <span class="card-note">Not for dispatch</span>
+  </article>
+  <article class="card">
+    <span class="card-label">Reserved</span>
+    <strong class="card-value">{{ snapshot.reserved }}</strong>
+    <span class="card-note">Promised to orders</span>
+  </article>
+  <article class="card card-accent">
+    <span class="card-label">Available</span>
+    <strong class="card-value">{{ snapshot.available }}</strong>
+    <span class="card-note">On-hand − held − reserved</span>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Orders with active reservations</h2>
+    <span class="muted small">{{ active_reservations | length }} reservation record(s)</span>
+  </div>
+  {% if active_reservations %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+      <tr><th>Order</th><th>Reservation</th><th>Request ID</th><th class="num">Reserved</th>
+        <th class="num">Dispatched</th><th class="num">Remaining eligible</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+      {% for order_no, rows in reservations_by_order.items() %}
+        {% set order = orders | selectattr('order_no', 'equalto', order_no) | list | first %}
+        {% for res in rows %}
+        <tr>
+          {% if loop.first %}
+          <td rowspan="{{ rows | length }}"><a href="{{ url_for('main.order_detail', order_no=order_no) }}"><strong>{{ order_no }}</strong></a></td>
+          {% endif %}
+          <td>#{{ res.id }}</td>
+          <td><code>{{ res.request_id }}</code></td>
+          <td class="num">{{ res.quantity }}</td>
+          <td class="num">{{ res.dispatched }}</td>
+          <td class="num"><strong>{{ res.remaining }}</strong></td>
+          {% if loop.first %}
+          <td rowspan="{{ rows | length }}">
+            {% if order %}<span class="status status-{{ order.status | replace('_','-') }}">{{ order.status | replace('_',' ') }}</span>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No active reservations. Ask Sales to reserve stock first.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Dispatch reserved stock</h2>
+    <span class="muted small">Warehouse only</span>
+  </div>
+  <form method="post" action="{{ url_for('main.dispatch_action') }}" class="stack js-confirm js-action-form"
+        data-confirm="Dispatch this quantity? A dispatch cannot be undone.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid-3">
+      <label for="dispatch-order">Order
+        <select id="dispatch-order" name="order_no" required>
+          {% for order in orders %}
+          <option value="{{ order.order_no }}" data-max="{{ order.dispatchable }}">
+            {{ order.order_no }} — {{ order.dispatchable }} dispatchable
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="dispatch-quantity">Quantity (boxes)
+        <input id="dispatch-quantity" name="quantity" type="number" min="1" step="1" value="1" required
+               inputmode="numeric" aria-describedby="dispatch-limit">
+      </label>
+      <label for="dispatch-request">Request ID
+        <input id="dispatch-request" name="request_id" value="{{ dispatch_request_id }}" maxlength="64" required>
+      </label>
+    </div>
+    <p class="hint" id="dispatch-limit" data-max-hint>Dispatch limit: active reservation and remaining order quantity.</p>
+    <button class="btn" type="submit">Dispatch</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Dispatch history</h2>
+    <span class="muted small">Retry an identical request to show idempotency</span>
+  </div>
+  {% if dispatch_history %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Order</th><th class="num">Quantity</th><th>Request ID</th><th>Actor</th><th>Time</th><th></th></tr></thead>
+      <tbody>
+      {% for row in dispatch_history %}
+      <tr>
+        <td>{{ row.id }}</td>
+        <td>{{ row.order_no }}</td>
+        <td class="num">{{ row.quantity }}</td>
+        <td><a href="{{ url_for('main.request_detail', request_id=row.request_id) }}"><code>{{ row.request_id }}</code></a></td>
+        <td>{{ row.actor }}</td>
+        <td class="muted small">{{ row.dispatched_at | dt }}</td>
+        <td>
+          <form method="post" action="{{ url_for('main.retry_action', request_id=row.request_id) }}"
+                class="js-confirm" data-confirm="Send the identical request again? No new dispatch will be made.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-small btn-ghost" type="submit">Retry identical request</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No dispatches yet.</p>
+  {% endif %}
+</section>
+
+{% if rejections %}
+<section class="panel">
+  <div class="panel-head"><h2>Rejected dispatch attempts</h2>
+    <span class="muted small">Exact reasons from the backend</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Actor</th><th>Request ID</th><th>Order</th><th class="num">Qty</th><th>Reason</th></tr></thead>
+      <tbody>
+      {% for row in rejections %}
+        {% if row.outcome == 'rejected' %}
+        <tr class="row-rejected">
+          <td class="muted small">{{ row.created_at | dt }}</td>
+          <td>{{ row.actor_username }}</td>
+          <td><code>{{ row.request_id }}</code></td>
+          <td>{{ row.order_no or '—' }}</td>
+          <td class="num">{{ row.quantity if row.quantity is not none else '—' }}</td>
+          <td class="explain">{{ row.message }}</td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>My dispatch actions</h2></div>
+  {% if activity %}
+  <div class="table-wrap">
+    <table class="activity">
+      <thead><tr><th>Time</th><th>Request ID</th><th>Order</th><th class="num">Qty</th><th>Result</th><th>Explanation</th></tr></thead>
+      <tbody>
+      {% for row in activity %}
+      <tr class="{{ 'row-rejected' if row.outcome == 'rejected' }}">
+        <td class="muted small">{{ row.created_at | dt }}</td>
+        <td><a href="{{ url_for('main.request_detail', request_id=row.request_id) }}"><code>{{ row.request_id }}</code></a></td>
+        <td>{{ row.order_no or '—' }}</td>
+        <td class="num">{{ row.quantity if row.quantity is not none else '—' }}</td>
+        <td><span class="outcome outcome-{{ row.outcome }}">{{ row.outcome }}</span></td>
+        <td class="explain">{{ row.message }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No dispatch actions from this user yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
