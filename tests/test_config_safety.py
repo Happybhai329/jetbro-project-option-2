@@ -68,3 +68,23 @@ def test_development_ignores_the_render_database_url(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", REMOTE)
     config = DevelopmentConfig()
     assert is_local_database(config.SQLALCHEMY_DATABASE_URI)
+
+
+def test_production_pool_is_small_and_keeps_pre_ping(monkeypatch):
+    """Two Gunicorn workers must stay inside the Supabase pooler limit."""
+    monkeypatch.setenv("SECRET_KEY", "placeholder-secret-value-for-the-test")
+    monkeypatch.setenv("DATABASE_URL", REMOTE)
+    options = ProductionConfig().SQLALCHEMY_ENGINE_OPTIONS
+    workers = 2
+    assert options["pool_pre_ping"] is True
+    assert options["pool_size"] + options["max_overflow"] <= 5
+    assert workers * (options["pool_size"] + options["max_overflow"]) <= 10
+    assert 0 < options["pool_recycle"] <= 3600
+
+
+def test_local_pool_is_separate_from_the_hosted_pool(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "placeholder-secret-value-for-the-test")
+    monkeypatch.setenv("DATABASE_URL", REMOTE)
+    local = DevelopmentConfig.SQLALCHEMY_ENGINE_OPTIONS
+    hosted = ProductionConfig().SQLALCHEMY_ENGINE_OPTIONS
+    assert local["pool_size"] != hosted["pool_size"]

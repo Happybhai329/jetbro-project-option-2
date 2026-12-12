@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.extensions import db
@@ -42,26 +43,27 @@ def test_two_simultaneous_reservations_only_one_succeeds(app, seeded, ids):
     def worker(order_no: str, request_id: str) -> None:
         try:
             with app.app_context():
-                barrier.wait(timeout=10)
-                started = time.perf_counter()
-                envelope = execute_action(
-                    operation="reserve",
-                    actor_id=ids["sales"],
-                    request_id=request_id,
-                    order_no=order_no,
-                    quantity=10,
-                    allow_partial=False,
-                    lock_hold_ms=HOLD_LOCK_MS,
-                )
-                durations[order_no] = time.perf_counter() - started
-                results[order_no] = envelope
-                # Each thread must use its own database connection.
-                with Session(bind=db.engine) as session:
-                    from sqlalchemy import text
-
-                    connections[order_no] = session.execute(
+                # Hold one pooled connection for the whole action. Two threads
+                # cannot then share a connection, and the PID is read from the
+                # connection this thread really keeps, not from a later session
+                # that the pool may hand the same physical link back to.
+                with Session(bind=db.engine) as held:
+                    connections[order_no] = held.execute(
                         text("select pg_backend_pid()")
                     ).scalar_one()
+                    barrier.wait(timeout=10)
+                    started = time.perf_counter()
+                    envelope = execute_action(
+                        operation="reserve",
+                        actor_id=ids["sales"],
+                        request_id=request_id,
+                        order_no=order_no,
+                        quantity=10,
+                        allow_partial=False,
+                        lock_hold_ms=HOLD_LOCK_MS,
+                    )
+                    durations[order_no] = time.perf_counter() - started
+                    results[order_no] = envelope
         except Exception as exc:  # pragma: no cover - diagnostic path
             errors.append(f"{order_no}: {exc!r}")
 

@@ -102,6 +102,17 @@ class HostedConfig(BaseConfig):
     DEBUG = False
     SESSION_COOKIE_SECURE = True
     DEMO_ENDPOINTS_ENABLED = False
+    # Render runs two Gunicorn workers. Each worker keeps a small pool, so the
+    # service stays well inside the Supabase Session pooler client limit:
+    # 2 workers x (pool_size 2 + max_overflow 3) = at most 10 connections.
+    # pool_recycle closes stale connections before the pooler drops them.
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+        "pool_size": 2,
+        "max_overflow": 3,
+        "pool_timeout": 30,
+        "pool_recycle": 1800,
+    }
 
     def __init__(self) -> None:
         # Read the environment here, not only at import time, so the values are

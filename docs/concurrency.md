@@ -75,8 +75,10 @@ Either order may win. The test does not accept only one winner.
 4. The reserve action holds the row lock for 400 ms after acquiring it
    (`lock_hold_ms`, a test-only hook). This guarantees the second transaction is
    actually waiting on the lock rather than merely starting late.
-5. The test asserts the two threads used different PostgreSQL backend PIDs,
-   the loser's call took at least 300 ms, and the final balances.
+5. Each thread holds its own pooled connection for the whole action, so the two
+   threads cannot share one link. The test asserts two different PostgreSQL
+   backend PIDs, that the loser's call took at least 300 ms, and the final
+   balances.
 6. The reservation is performed by the real service and the real database
    transaction, not by two sequential calls.
 

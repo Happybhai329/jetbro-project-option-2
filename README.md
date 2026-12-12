@@ -75,7 +75,7 @@ approval, tax, invoices, payments, routing and returns.
 ├── docker/init/                Creates the stock_test database on first start
 ├── docker-compose.yml          Local PostgreSQL 16 on port 5434
 ├── migrations/                 Alembic history
-├── tests/                      Pytest suite (65 tests)
+├── tests/                      Pytest suite (84 tests)
 ├── docs/                       Backend architecture, database design, business logic,
 │                               API contracts, scenario, concurrency
 ├── .env.example                Placeholders only
@@ -206,6 +206,9 @@ only.
 
 ## Demo commands
 
+These commands are for the **local** database only. They refuse a non-local host.
+Never run them against Supabase or Render.
+
 ```bash
 export FLASK_APP=wsgi
 
@@ -273,8 +276,8 @@ In Git Bash or macOS / Linux the same commands are `export FLASK_APP=wsgi` and
 The suite uses the `testing` configuration, so it reads `TEST_DATABASE_URL`
 (`stock_test`). It ignores `APP_ENV` and `DATABASE_URL`.
 
-Verified result on this machine: **65 tests collected, 65 passed, exit code 0**
-(`python -m pytest`, 64 s, PostgreSQL 16 in Docker, 12 December 2026). The actual
+Verified result on this machine: **84 tests collected, 84 passed, exit code 0**
+(`python -m pytest`, 77 s, PostgreSQL 16 in Docker, 12 December 2026). The actual
 run is the evidence; no test result below is inferred.
 
 | Requirement | Test |
@@ -313,7 +316,9 @@ Frontend coverage in `tests/test_frontend.py`, environment and production checks
 
 Additional coverage: partial reservation, cancellation release, invalid quantity,
 unknown order, database check constraint on available stock, concurrent identical
-submission and replay through the API.
+submission and replay through the API. `tests/test_user_cli.py` covers hosted user
+creation, password change, duplicate usernames, invalid roles, weak and demo
+passwords, missing users, password non-disclosure and unchanged stock.
 
 ## Documentation
 
@@ -337,6 +342,90 @@ submission and replay through the API.
 and checked a Supabase project. This phase changes no hosted data. The stored URL
 is kept as `HOSTED_DATABASE_URL` in the local `.env` (gitignored) and is read only
 by the `hosted` config, never by local development, tests or seed commands.
+
+### Connect Render to the Supabase Session pooler
+
+Use the **Session pooler** connection string from the Supabase dashboard, not the
+direct database host. The pooler keeps the connection count small enough for a
+free service.
+
+1. Rotate the database password in the Supabase dashboard first. The old password
+   is no longer used anywhere.
+2. Copy the **Session pooler** string. It looks like
+   `postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`.
+3. Add `?sslmode=require` to the end of the string. SSL is mandatory.
+4. Paste it into Render as the `DATABASE_URL` secret. Do not put it in any file in
+   this repository.
+
+The direct host (`db.<project-ref>.supabase.co`) also works, but it creates one
+connection per client and is a poor fit for a free web service.
+
+### Create the hosted users
+
+The demo seed creates local users with public passwords. **Never use those
+accounts on the hosted site.** Create separate hosted users with your own
+passwords.
+
+Run these commands on your machine, in the project folder, with the hosted
+database URL and a secret key in the shell only:
+
+```powershell
+$env:APP_ENV = "hosted"
+$env:FLASK_APP = "wsgi"
+# HOSTED_DATABASE_URL and SECRET_KEY must already be in this shell or in .env.
+
+flask create-user --username sales.hosted --display-name "Sales (hosted)" --role sales
+flask create-user --username warehouse.hosted --display-name "Warehouse (hosted)" --role warehouse
+flask set-user-password --username sales.hosted
+```
+
+In Git Bash or macOS / Linux the same commands start with `export APP_ENV=hosted`
+and `export FLASK_APP=wsgi`.
+
+What the commands do:
+
+* `flask create-user` asks for the username, the display name and the role
+  (`sales` or `warehouse`), then reads the new password twice from a hidden prompt.
+* `flask set-user-password` finds an existing user and replaces only the password
+  hash. The role, the username, the stock, the orders and the audit records do not
+  change.
+* A password needs **at least 16 characters**, at least one letter and at least one
+  digit, and it must not contain the username. The two public demo passwords are
+  refused.
+* Only a Werkzeug password hash is stored. The password is never echoed, logged or
+  accepted as a command argument. Put it only in the hidden prompt.
+* A duplicate username, an unknown user or a role other than `sales` or `warehouse`
+  stops the command with a clear message.
+* These commands are CLI only. They are not HTTP routes, so no visitor can create a
+  user or change a password through the browser.
+
+Store the new hosted passwords in a password manager. Never commit them and never
+reuse the local demo passwords.
+
+### Connection pool
+
+| Environment | `pool_size` | `max_overflow` | Maximum per process |
+|---|---:|---:|---:|
+| Local development | 10 | 10 | 20 |
+| Hosted / production | 2 | 3 | 5 per Gunicorn worker |
+
+Render runs two Gunicorn workers, so the hosted service opens at most
+`2 x (2 + 3) = 10` database connections. `pool_pre_ping` stays on, and
+`pool_recycle` is 1800 seconds so the pooler does not close idle connections
+under us. The local and test pools stay as they are and never read the hosted
+settings.
+
+### Never run demo commands on the hosted database
+
+`flask seed-demo`, `flask reset-demo`, `flask run-scenario` and
+`flask concurrency-demo` delete rows and rebuild the demonstration position. They
+are for the local database only.
+
+The application refuses them on a non-local host before it connects, and the
+hosted and production configurations also disable the demo web routes. Keep
+`ALLOW_REMOTE_DESTRUCTIVE` unset in Render. If you ever need one of these commands
+on a hosted database for a deliberate demonstration, the overwrite is a
+one-session environment variable that you set yourself; never store it in a file.
 
 **Render: not deployed yet.** `render.yaml` is a minimal Blueprint: Python runtime,
 Gunicorn start command, a `/login` health check, and no secrets. The environment
