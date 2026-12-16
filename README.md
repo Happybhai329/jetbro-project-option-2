@@ -524,5 +524,4 @@ documentation were written with Freebuff, an AI coding agent running in the
 developer's editor, and every reported result comes from commands executed on the
 developer's local machine (plus live checks on the deployed Render URL).
 
-**Before submitting:** add your own elapsed-time record here. The assessment asks
-for the actual time spent.
+**Time spent:** the exact hours spent on this project were not recorded.
