@@ -23,7 +23,7 @@ Keep a terminal ready for `flask concurrency-demo` and `pytest`.
 | 15–17 | Reset and re-run the scenario (or `flask seed-demo`), then a rejected action | As Warehouse, dispatch 31 units on O-101 when 30 are reserved (or choose another excessive amount). Show the error, the unchanged balances, and the rejected row in Recent activity with the reason. |
 | 17–18 | `pytest` or `pytest tests/test_concurrency.py` | Show the real test run, not a screenshot. |
 | 18–19 | Database check | `docker compose exec db psql -U jetbro -d stock_dev -c "select request_id, actor_username, action, order_no, quantity, outcome, created_at from audit_events order by id;"` |
-| 19–20 | Limitations and close | CSRF, single product scope, cloud not deployed, deadlock retry. Offer the ~1,000-word explanation. |
+| 19–20 | Limitations and close | CSRF, single product scope, Render deployment with hosted accounts, deadlock retry. Offer the ~1,000-word explanation. |
 
 ## Questions to be ready for
 

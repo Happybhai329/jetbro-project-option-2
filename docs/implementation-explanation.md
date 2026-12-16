@@ -101,7 +101,7 @@ The automated suite runs against a dedicated PostgreSQL database and covers the
 six events, duplicate retry, real concurrency, excessive dispatch, reservation
 beyond the order balance, cancellation of dispatched units, role denial, request ID
 reuse, restart persistence, unchanged balances after rejection, reservation
-reconciliation and server-side role checks. All 38 tests pass.
+reconciliation and server-side role checks. All 84 tests pass.
 
 ## Trade-offs and limitations
 
@@ -109,7 +109,8 @@ I chose explicit service transactions over repository abstractions to keep the
 locking visible. Order quantities are derived at read time instead of cached, which
 costs a few aggregates per page but removes an entire class of drift. The model is
 single-product and single-warehouse in behaviour, although the schema has product
-and warehouse foreign keys. HTML forms do not yet carry CSRF tokens, demo reset
-endpoints are limited to development and test configurations, and the application
-has not been deployed to Supabase or Render. These are design choices and known
-gaps, not verified cloud results.
+and warehouse foreign keys. Flask-WTF CSRF tokens protect every state-changing
+form and JSON call, demo reset endpoints are limited to development and test
+configurations, and the application is deployed on Render with a Supabase
+PostgreSQL database. The hosted site uses separate accounts with strong
+passwords, and the public demo accounts are deactivated there.
